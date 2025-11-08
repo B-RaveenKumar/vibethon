@@ -3,10 +3,26 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertTripSchema, type Trip } from "@shared/schema";
 import { generateItinerary } from "./ai/itinerary-generator";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Generate itinerary endpoint
-  app.post("/api/trips/generate", async (req, res) => {
+  // Setup Replit Auth
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  // Generate itinerary endpoint (requires auth)
+  app.post("/api/trips/generate", isAuthenticated, async (req, res) => {
     try {
       const { destination, startDate, endDate, budget, travelers, preferences, additionalNotes } = req.body;
 
@@ -38,14 +54,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create trip endpoint
-  app.post("/api/trips", async (req, res) => {
+  // Create trip endpoint (requires auth)
+  app.post("/api/trips", isAuthenticated, async (req: any, res) => {
     try {
       const validatedData = insertTripSchema.parse(req.body);
-      
-      // For now, use a mock user ID since we haven't implemented auth yet
-      // TODO: Replace with actual user ID from session after implementing Replit Auth
-      const userId = "mock-user-id";
+      const userId = req.user.claims.sub;
       
       const trip = await storage.createTrip({
         ...validatedData,
@@ -62,12 +75,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get all trips for current user
-  app.get("/api/trips", async (req, res) => {
+  // Get all trips for current user (requires auth)
+  app.get("/api/trips", isAuthenticated, async (req: any, res) => {
     try {
-      // TODO: Get user ID from session after implementing Replit Auth
-      const userId = "mock-user-id";
-      
+      const userId = req.user.claims.sub;
       const trips = await storage.getTripsByUserId(userId);
       res.json(trips);
     } catch (error) {
@@ -79,8 +90,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get single trip
-  app.get("/api/trips/:id", async (req, res) => {
+  // Get single trip (requires auth)
+  app.get("/api/trips/:id", isAuthenticated, async (req, res) => {
     try {
       const trip = await storage.getTrip(req.params.id);
       
@@ -98,8 +109,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Update trip
-  app.patch("/api/trips/:id", async (req, res) => {
+  // Update trip (requires auth)
+  app.patch("/api/trips/:id", isAuthenticated, async (req, res) => {
     try {
       const trip = await storage.updateTrip(req.params.id, req.body);
       
@@ -117,8 +128,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Delete trip
-  app.delete("/api/trips/:id", async (req, res) => {
+  // Delete trip (requires auth)
+  app.delete("/api/trips/:id", isAuthenticated, async (req, res) => {
     try {
       const success = await storage.deleteTrip(req.params.id);
       
