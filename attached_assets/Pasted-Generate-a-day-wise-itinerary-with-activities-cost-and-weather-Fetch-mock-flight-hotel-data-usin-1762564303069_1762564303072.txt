@@ -1,0 +1,255 @@
+Generate a day-wise itinerary with activities, cost, and weather.
+
+Fetch mock flight/hotel data using external APIs or dummy functions.
+
+Let users adjust the plan (e.g., “Make it 5 days”, “Add adventure sports”).
+
+Simulate bookings with Stripe test mode.
+
+Support login/signup and user dashboard to view saved trips.
+
+🧩 Tech Stack
+
+Backend:
+
+Flask (Python)
+
+Flask-JWT-Extended (auth)
+
+Flask-SQLAlchemy + SQLite
+
+LangChain + OpenAI API (AI agent)
+
+Requests (for external API calls)
+
+Stripe (test mode)
+
+Frontend (No React):
+
+HTML + CSS + JavaScript (inside Flask templates)
+
+Jinja2 template rendering
+
+Bootstrap/Tailwind for styling
+
+⚙️ Core Features
+
+👤 User Authentication: Signup/Login (JWT based)
+
+🧭 AI Travel Planning:
+
+Input: “Plan a trip…” form
+
+Output: itinerary with total cost & recommendations
+
+🧳 Saved Trips Dashboard: list all trips for logged user
+
+🗓️ Trip Details Page: show itinerary, edit, or re-generate
+
+💳 Booking Simulation: Stripe test checkout flow
+
+⚙️ Admin View (optional): view all users/trips
+
+📁 Folder Structure
+flask_travel_planner/
+│
+├── app.py
+├── models.py
+├── database.py
+├── ai/
+│   ├── planner_agent.py
+│   └── prompt_templates.py
+├── routes/
+│   ├── auth.py
+│   ├── planner.py
+│   ├── bookings.py
+│   └── admin.py
+├── static/
+│   ├── css/
+│   ├── js/
+│   └── images/
+├── templates/
+│   ├── index.html
+│   ├── login.html
+│   ├── register.html
+│   ├── dashboard.html
+│   ├── trip_details.html
+│   ├── plan_form.html
+│   └── base.html
+├── requirements.txt
+└── README.md
+
+🧠 AI Layer (ai/planner_agent.py)
+from langchain.llms import OpenAI
+from langchain import PromptTemplate
+import json
+
+def generate_itinerary(query):
+    llm = OpenAI(model="gpt-4-turbo", temperature=0.7)
+    template = PromptTemplate(
+        input_variables=["query"],
+        template=(
+            "You are an AI Travel Planner.\n"
+            "User Request: {query}\n"
+            "Return JSON itinerary with keys:\n"
+            "- days (list of day plans)\n"
+            "- transport (flights/trains)\n"
+            "- hotel (recommendation)\n"
+            "- total_cost (INR)\n"
+            "- weather_summary\n"
+            "- attractions\n"
+        )
+    )
+    prompt = template.format(query=query)
+    result = llm.invoke(prompt)
+    try:
+        return json.loads(result)
+    except:
+        return {"error": "Invalid format", "raw_output": result}
+
+🧾 Database (models.py)
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
+
+db = SQLAlchemy()
+
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100))
+    email = db.Column(db.String(120), unique=True)
+    password_hash = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+class Trip(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    query = db.Column(db.String(300))
+    itinerary = db.Column(db.Text)
+    total_cost = db.Column(db.Float)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+🔐 Auth Routes (routes/auth.py)
+from flask import Blueprint, request, jsonify, render_template, redirect, url_for
+from werkzeug.security import generate_password_hash, check_password_hash
+from models import db, User
+
+auth_bp = Blueprint('auth', __name__)
+
+@auth_bp.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        data = request.form
+        user = User(name=data['name'], email=data['email'], password_hash=generate_password_hash(data['password']))
+        db.session.add(user)
+        db.session.commit()
+        return redirect(url_for("auth.login"))
+    return render_template("register.html")
+
+@auth_bp.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        data = request.form
+        user = User.query.filter_by(email=data['email']).first()
+        if user and check_password_hash(user.password_hash, data['password']):
+            return redirect(url_for("planner.dashboard", user_id=user.id))
+        return render_template("login.html", error="Invalid credentials")
+    return render_template("login.html")
+
+🧭 AI Planner Route (routes/planner.py)
+from flask import Blueprint, render_template, request, jsonify
+from ai.planner_agent import generate_itinerary
+from models import db, Trip
+
+planner_bp = Blueprint('planner', __name__)
+
+@planner_bp.route("/plan", methods=["GET", "POST"])
+def plan():
+    if request.method == "POST":
+        query = request.form["query"]
+        result = generate_itinerary(query)
+        new_trip = Trip(query=query, itinerary=str(result), total_cost=result.get("total_cost", 0))
+        db.session.add(new_trip)
+        db.session.commit()
+        return render_template("trip_details.html", itinerary=result)
+    return render_template("plan_form.html")
+
+@planner_bp.route("/dashboard")
+def dashboard():
+    trips = Trip.query.all()
+    return render_template("dashboard.html", trips=trips)
+
+💳 Booking Route (routes/bookings.py)
+from flask import Blueprint, request, jsonify
+import stripe
+
+bookings_bp = Blueprint("bookings", __name__)
+stripe.api_key = "sk_test_yourkey"
+
+@bookings_bp.route("/book", methods=["POST"])
+def book():
+    amount = int(request.form.get("amount", 1000))
+    payment_intent = stripe.PaymentIntent.create(
+        amount=amount * 100,
+        currency="inr",
+        payment_method_types=["card"]
+    )
+    return jsonify({"client_secret": payment_intent.client_secret})
+
+🖥️ Frontend Templates
+templates/plan_form.html
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+  <h2>AI Travel Planner</h2>
+  <form method="POST">
+    <textarea name="query" class="form-control" rows="3" placeholder="e.g., Plan a 4-day trip to Goa under ₹20,000"></textarea>
+    <button class="btn btn-primary mt-2">Generate Plan</button>
+  </form>
+</div>
+{% endblock %}
+
+templates/trip_details.html
+{% extends "base.html" %}
+{% block content %}
+<h3>Your AI Itinerary</h3>
+<pre>{{ itinerary | tojson(indent=2) }}</pre>
+<form action="/book" method="POST">
+  <input type="hidden" name="amount" value="{{ itinerary.total_cost }}">
+  <button class="btn btn-success">Book Now</button>
+</form>
+{% endblock %}
+
+⚙️ app.py (Main Entry)
+from flask import Flask, render_template
+from models import db
+from routes.auth import auth_bp
+from routes.planner import planner_bp
+from routes.bookings import bookings_bp
+
+app = Flask(__name__)
+app.secret_key = "supersecretkey"
+app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///travel.db"
+db.init_app(app)
+
+with app.app_context():
+    db.create_all()
+
+app.register_blueprint(auth_bp)
+app.register_blueprint(planner_bp, url_prefix="/planner")
+app.register_blueprint(bookings_bp, url_prefix="/bookings")
+
+@app.route("/")
+def home():
+    return render_template("index.html")
+
+if __name__ == "__main__":
+    app.run(debug=True)
+
+📦 requirements.txt
+flask
+flask_sqlalchemy
+werkzeug
+openai
+langchain
+stripe
+requests
