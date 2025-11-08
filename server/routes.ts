@@ -4,6 +4,11 @@ import { storage } from "./storage";
 import { insertTripSchema, type Trip } from "@shared/schema";
 import { generateItinerary } from "./ai/itinerary-generator";
 import { setupAuth, isAuthenticated } from "./replitAuth";
+import Stripe from "stripe";
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+  apiVersion: "2025-10-29.clover",
+});
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup Replit Auth
@@ -143,6 +148,96 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ 
         error: "Failed to delete trip",
         details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  // Stripe: Create payment intent for trip booking
+  app.post("/api/create-payment-intent", isAuthenticated, async (req: any, res) => {
+    try {
+      const { tripId } = req.body;
+      
+      const trip = await storage.getTrip(tripId);
+      if (!trip) {
+        return res.status(404).json({ error: "Trip not found" });
+      }
+
+      const userId = req.user.claims.sub;
+      if (trip.userId !== userId) {
+        return res.status(403).json({ error: "Unauthorized" });
+      }
+
+      const amount = trip.totalCost || trip.budget;
+      
+      const paymentIntent = await stripe.paymentIntents.create({
+        amount: Math.round(amount * 100),
+        currency: "usd",
+        metadata: {
+          tripId: trip.id,
+          userId: trip.userId,
+        },
+      });
+
+      await storage.updateTrip(tripId, {
+        stripePaymentIntentId: paymentIntent.id,
+      });
+
+      res.json({ clientSecret: paymentIntent.client_secret });
+    } catch (error: any) {
+      console.error("Error creating payment intent:", error);
+      res.status(500).json({ 
+        error: "Error creating payment intent",
+        details: error.message 
+      });
+    }
+  });
+
+  // Stripe: Confirm booking after successful payment
+  app.post("/api/confirm-booking", isAuthenticated, async (req: any, res) => {
+    try {
+      const { tripId } = req.body;
+      
+      const trip = await storage.getTrip(tripId);
+      if (!trip) {
+        return res.status(404).json({ error: "Trip not found" });
+      }
+
+      const userId = req.user.claims.sub;
+      if (trip.userId !== userId) {
+        return res.status(403).json({ error: "Unauthorized" });
+      }
+
+      if (!trip.stripePaymentIntentId) {
+        return res.status(400).json({ error: "No payment intent found" });
+      }
+
+      const paymentIntent = await stripe.paymentIntents.retrieve(trip.stripePaymentIntentId);
+      
+      if (paymentIntent.status === "succeeded") {
+        const bookingRef = `BK-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+        
+        const updatedTrip = await storage.updateTrip(tripId, {
+          status: "booked",
+          paymentStatus: "paid",
+          bookingReference: bookingRef,
+        });
+
+        res.json({ 
+          success: true, 
+          trip: updatedTrip,
+          bookingReference: bookingRef 
+        });
+      } else {
+        res.status(400).json({ 
+          error: "Payment not completed",
+          status: paymentIntent.status 
+        });
+      }
+    } catch (error: any) {
+      console.error("Error confirming booking:", error);
+      res.status(500).json({ 
+        error: "Error confirming booking",
+        details: error.message 
       });
     }
   });

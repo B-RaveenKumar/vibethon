@@ -35,10 +35,13 @@ export const trips = pgTable("trips", {
   budget: integer("budget").notNull(),
   travelers: integer("travelers").notNull().default(1),
   preferences: text("preferences").array(),
-  status: text("status").notNull().default("draft"), // draft, upcoming, completed
+  status: text("status").notNull().default("draft"), // draft, booked, upcoming, completed
   itinerary: jsonb("itinerary"), // AI-generated itinerary data
   totalCost: integer("total_cost"),
   imageUrl: text("image_url"),
+  bookingReference: varchar("booking_reference"),
+  paymentStatus: text("payment_status").default("pending"), // pending, paid, failed
+  stripePaymentIntentId: varchar("stripe_payment_intent_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
