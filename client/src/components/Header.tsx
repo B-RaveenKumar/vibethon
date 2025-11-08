@@ -54,13 +54,13 @@ export default function Header({ onLoginClick }: HeaderProps) {
               <>
                 <div className="flex items-center gap-2 px-3 py-1" data-testid="user-info">
                   <Avatar className="w-8 h-8">
-                    <AvatarImage src={user?.profileImageUrl} alt={user?.firstName || "User"} />
+                    <AvatarImage src={user?.profileImageUrl || ""} alt={user?.firstName || "User"} />
                     <AvatarFallback>
-                      {user?.firstName?.[0]}{user?.lastName?.[0]}
+                      {user?.firstName?.[0] || "U"}{user?.lastName?.[0] || ""}
                     </AvatarFallback>
                   </Avatar>
                   <span className="text-sm font-medium" data-testid="text-username">
-                    {user?.firstName} {user?.lastName}
+                    {user?.firstName || ""} {user?.lastName || ""}
                   </span>
                 </div>
                 <Button variant="ghost" size="icon" onClick={handleLogout} data-testid="button-logout">

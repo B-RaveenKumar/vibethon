@@ -96,12 +96,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get single trip (requires auth)
-  app.get("/api/trips/:id", isAuthenticated, async (req, res) => {
+  app.get("/api/trips/:id", isAuthenticated, async (req: any, res) => {
     try {
       const trip = await storage.getTrip(req.params.id);
       
       if (!trip) {
         return res.status(404).json({ error: "Trip not found" });
+      }
+
+      const userId = req.user.claims.sub;
+      if (trip.userId !== userId) {
+        return res.status(403).json({ error: "Unauthorized" });
       }
 
       res.json(trip);
@@ -115,15 +120,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update trip (requires auth)
-  app.patch("/api/trips/:id", isAuthenticated, async (req, res) => {
+  app.patch("/api/trips/:id", isAuthenticated, async (req: any, res) => {
     try {
-      const trip = await storage.updateTrip(req.params.id, req.body);
+      const trip = await storage.getTrip(req.params.id);
       
       if (!trip) {
         return res.status(404).json({ error: "Trip not found" });
       }
 
-      res.json(trip);
+      const userId = req.user.claims.sub;
+      if (trip.userId !== userId) {
+        return res.status(403).json({ error: "Unauthorized" });
+      }
+
+      const updatedTrip = await storage.updateTrip(req.params.id, req.body);
+      res.json(updatedTrip);
     } catch (error) {
       console.error("Error updating trip:", error);
       res.status(500).json({ 
@@ -134,14 +145,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete trip (requires auth)
-  app.delete("/api/trips/:id", isAuthenticated, async (req, res) => {
+  app.delete("/api/trips/:id", isAuthenticated, async (req: any, res) => {
     try {
-      const success = await storage.deleteTrip(req.params.id);
+      const trip = await storage.getTrip(req.params.id);
       
-      if (!success) {
+      if (!trip) {
         return res.status(404).json({ error: "Trip not found" });
       }
 
+      const userId = req.user.claims.sub;
+      if (trip.userId !== userId) {
+        return res.status(403).json({ error: "Unauthorized" });
+      }
+
+      const success = await storage.deleteTrip(req.params.id);
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting trip:", error);

@@ -60,6 +60,7 @@ export const tripsRelations = relations(trips, ({ one }) => ({
 // Insert schemas
 export const insertTripSchema = createInsertSchema(trips).omit({
   id: true,
+  userId: true,
   createdAt: true,
   updatedAt: true,
 }).extend({

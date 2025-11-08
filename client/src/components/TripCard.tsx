@@ -6,11 +6,11 @@ import { Calendar, DollarSign, MapPin } from "lucide-react";
 interface TripCardProps {
   id: string;
   destination: string;
-  imageUrl: string;
+  imageUrl?: string | null;
   startDate: string;
   endDate: string;
   totalCost: number;
-  status: "upcoming" | "completed" | "draft";
+  status: "upcoming" | "completed" | "draft" | "booked";
   onClick?: () => void;
 }
 
@@ -25,14 +25,17 @@ export default function TripCard({
 }: TripCardProps) {
   const statusColors = {
     upcoming: "bg-chart-1 text-white",
+    booked: "bg-chart-2 text-white",
     completed: "bg-muted text-muted-foreground",
     draft: "bg-accent text-accent-foreground",
   };
 
+  const defaultImage = "https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=800&auto=format&fit=crop";
+
   return (
     <Card className="overflow-hidden hover-elevate cursor-pointer" onClick={onClick} data-testid={`card-trip-${destination}`}>
       <div className="aspect-video relative overflow-hidden">
-        <img src={imageUrl} alt={destination} className="w-full h-full object-cover" />
+        <img src={imageUrl || defaultImage} alt={destination} className="w-full h-full object-cover" />
         <Badge className={`absolute top-3 right-3 ${statusColors[status]}`} data-testid={`badge-status-${status}`}>
           {status}
         </Badge>

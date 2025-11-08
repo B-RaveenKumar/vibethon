@@ -4,17 +4,23 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, DollarSign, Users, Sparkles } from "lucide-react";
+import { Calendar, DollarSign, Users, Sparkles, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { useLocation } from "wouter";
 
 export default function PlanTripPage() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
   const [formData, setFormData] = useState({
     destination: "",
     budget: "",
     startDate: "",
     endDate: "",
     travelers: "2",
-    preferences: "",
+    additionalNotes: "",
   });
 
   const [selectedPreferences, setSelectedPreferences] = useState<string[]>([]);
@@ -36,9 +42,83 @@ export default function PlanTripPage() {
     );
   };
 
+  const generateMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await apiRequest("POST", "/api/trips/generate", data);
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || error.details || "Failed to generate itinerary");
+      }
+      const itinerary = await response.json();
+      return itinerary;
+    },
+    onSuccess: async (itinerary) => {
+      try {
+        const tripData = {
+          destination: formData.destination,
+          startDate: formData.startDate,
+          endDate: formData.endDate,
+          budget: parseInt(formData.budget),
+          travelers: parseInt(formData.travelers),
+          preferences: selectedPreferences,
+          itinerary,
+          status: "draft",
+          totalCost: itinerary.totalCost,
+        };
+
+        const response = await apiRequest("POST", "/api/trips", tripData);
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || error.details || "Failed to save trip");
+        }
+        
+        const trip = await response.json();
+        queryClient.invalidateQueries({ queryKey: ["/api/trips"] });
+        
+        toast({
+          title: "Itinerary Generated!",
+          description: "Your personalized travel plan is ready.",
+        });
+        
+        setLocation(`/itinerary/${trip.id}`);
+      } catch (error) {
+        toast({
+          title: "Failed to Save Trip",
+          description: error instanceof Error ? error.message : "An error occurred",
+          variant: "destructive",
+        });
+      }
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Generation Failed",
+        description: error.message || "Failed to generate itinerary. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    console.log('Generating itinerary...', { ...formData, preferences: selectedPreferences });
+    
+    if (!formData.destination || !formData.startDate || !formData.endDate || !formData.budget) {
+      toast({
+        title: "Missing Fields",
+        description: "Please fill in all required fields.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    generateMutation.mutate({
+      destination: formData.destination,
+      startDate: formData.startDate,
+      endDate: formData.endDate,
+      budget: formData.budget,
+      travelers: formData.travelers,
+      preferences: selectedPreferences,
+      additionalNotes: formData.additionalNotes,
+    });
   };
 
   return (
@@ -152,20 +232,35 @@ export default function PlanTripPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="preferences" className="text-base">Additional Notes (Optional)</Label>
+              <Label htmlFor="additionalNotes" className="text-base">Additional Notes (Optional)</Label>
               <Textarea
-                id="preferences"
+                id="additionalNotes"
                 placeholder="Any specific requirements or preferences? e.g., 'I prefer budget hotels', 'I want to visit museums', etc."
-                value={formData.preferences}
-                onChange={(e) => setFormData({ ...formData, preferences: e.target.value })}
+                value={formData.additionalNotes}
+                onChange={(e) => setFormData({ ...formData, additionalNotes: e.target.value })}
                 rows={4}
                 data-testid="textarea-notes"
               />
             </div>
 
-            <Button type="submit" size="lg" className="w-full h-12" data-testid="button-generate">
-              <Sparkles className="mr-2 w-5 h-5" />
-              Generate AI Itinerary
+            <Button 
+              type="submit" 
+              size="lg" 
+              className="w-full h-12" 
+              data-testid="button-generate"
+              disabled={generateMutation.isPending}
+            >
+              {generateMutation.isPending ? (
+                <>
+                  <Loader2 className="mr-2 w-5 h-5 animate-spin" />
+                  Generating Itinerary...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="mr-2 w-5 h-5" />
+                  Generate AI Itinerary
+                </>
+              )}
             </Button>
           </form>
         </Card>
